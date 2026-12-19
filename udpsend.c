@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
@@ -19,6 +20,11 @@ int main(int argc, char *argv[]) {
 
     const char *peer_ip = argv[1];
     int peer_port = atoi(argv[2]);
+    if (peer_port <= 0 || peer_port > 65535) {
+        fprintf(stderr, "Invalid port number: %s\n", argv[1]);
+        WSACleanup();
+        return EXIT_FAILURE;
+    }
     const char *message = argv[3];
 
     // Create struct sockaddr_in, which holds socket address info
@@ -32,11 +38,11 @@ int main(int argc, char *argv[]) {
     if (pton_result == 0) {
         fprintf(stderr, "Invalid IPv4 address: %s\n", peer_ip);
         WSACleanup();
-        return EXIT_SUCCESS;
+        return EXIT_FAILURE;
     } else if (pton_result < 0) {
         fprintf(stderr, "inet_pton error (WSAGetLastError: %d)\n", WSAGetLastError());
         WSACleanup();
-        return EXIT_SUCCESS;
+        return EXIT_FAILURE;
     }
 
     // socket() returns a socket descriptor, an intused to refer to the socket
@@ -44,7 +50,7 @@ int main(int argc, char *argv[]) {
     if (udp_socket == INVALID_SOCKET) {
         fprintf(stderr, "Failed to create UDP socket (WSAGetLastError: %d)\n", WSAGetLastError());
         WSACleanup();
-        return EXIT_SUCCESS;
+        return EXIT_FAILURE;
     }
 
     // sendto() sends message to specified address

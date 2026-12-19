@@ -37,15 +37,15 @@ int main(int argc, char *argv[]) {
     if (udp_rx_socket == INVALID_SOCKET) {
         fprintf(stderr, "Failed to create UDP socket (WSAGetLastError: %d)\n", WSAGetLastError());
         WSACleanup();
-        return EXIT_SUCCESS;
+        return EXIT_FAILURE;
     }
 
     // bind() associates the socket with the local IP and port
     int result = bind(udp_rx_socket, (struct sockaddr *)&my_addr, sizeof(my_addr));
     if (result == SOCKET_ERROR) {
         fprintf(stderr, "bind() failed on port %u (WSA error: %d)\n", my_port, WSAGetLastError());
-        WSACleanup();
         closesocket(udp_rx_socket);
+        WSACleanup();
         return EXIT_FAILURE;
     }
 
