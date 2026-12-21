@@ -1,8 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <winsock2.h>
-#include <ws2tcpip.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
 
 int main(int argc, char *argv[]) {
     // Check clis are correct
@@ -11,18 +14,10 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    // Default windows import
-    struct WSAData wsaData;
-    if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
-        fprintf(stderr, "WSAStartup failed.\n");
-        return EXIT_FAILURE;
-    }
-
     const char *peer_ip = argv[1];
     int peer_port = atoi(argv[2]);
     if (peer_port <= 0 || peer_port > 65535) {
-        fprintf(stderr, "Invalid port number: %s\n", argv[1]);
-        WSACleanup();
+        fprintf(stderr, "Invalid port number: %s\n", argv[2]);
         return EXIT_FAILURE;
     }
     const char *message = argv[3];
@@ -37,26 +32,23 @@ int main(int argc, char *argv[]) {
     int pton_result = inet_pton(AF_INET, peer_ip, &(peer_addr.sin_addr));
     if (pton_result == 0) {
         fprintf(stderr, "Invalid IPv4 address: %s\n", peer_ip);
-        WSACleanup();
         return EXIT_FAILURE;
     } else if (pton_result < 0) {
-        fprintf(stderr, "inet_pton error (WSAGetLastError: %d)\n", WSAGetLastError());
-        WSACleanup();
+        fprintf(stderr, "inet_pton() failed: %s\n", strerror(errno));
         return EXIT_FAILURE;
     }
 
     // socket() returns a socket descriptor, an intused to refer to the socket
-    SOCKET udp_socket = socket(AF_INET, SOCK_DGRAM, 0);
-    if (udp_socket == INVALID_SOCKET) {
-        fprintf(stderr, "Failed to create UDP socket (WSAGetLastError: %d)\n", WSAGetLastError());
-        WSACleanup();
+    int udp_socket = socket(AF_INET, SOCK_DGRAM, 0);
+    if (udp_socket < 0) {
+        fprintf(stderr, "Failed to create UDP socket: %s\n", strerror(errno));
         return EXIT_FAILURE;
     }
 
     // sendto() sends message to specified address
     // It returns number of bytes sent, which isn't always all of them
-    int message_len = (int)strlen(message) + 1;
-    int sent = sendto(
+    size_t message_len = strlen(message) + 1;
+    ssize_t sent = sendto(
         udp_socket, 
         message, 
         message_len, 
@@ -65,22 +57,19 @@ int main(int argc, char *argv[]) {
         sizeof(peer_addr)
     );
 
-    if (sent == SOCKET_ERROR) {
-        fprintf(stderr, "sendto() failed (WSA error: %d)\n", WSAGetLastError());
-        closesocket(udp_socket);
-        WSACleanup();
+    if (sent < 0) {
+        fprintf(stderr, "sendto() failed: %s\n", strerror(errno));
+        close(udp_socket);
         return EXIT_FAILURE;
     }
 
-    if (sent != message_len) {
-        fprintf(stderr, "Partial send: sent %d of %d bytes to %s:%d\n", sent, message_len, peer_ip, peer_port);
-        closesocket(udp_socket);
-        WSACleanup();
+    if ((size_t)sent != message_len) {
+        fprintf(stderr, "Partial send: sent %zd of %zu bytes to %s:%d\n", sent, message_len, peer_ip, peer_port);
+        close(udp_socket);
         return EXIT_FAILURE;
     }
 
-    printf("Sent \"%s\" to %s:%d", message, peer_ip, peer_port);
-    closesocket(udp_socket);
-    WSACleanup();
+    printf("Sent \"%s\" to %s:%d\n", message, peer_ip, peer_port);
+    close(udp_socket);
     return EXIT_SUCCESS;
 }
